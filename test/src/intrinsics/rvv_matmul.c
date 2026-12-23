@@ -16,25 +16,31 @@ void matmul_golden(double **a, double **b, double **c, int n, int m, int o) {
 }
 
 void matmul(double **a, double **b, double **c, int n, int m, int o) {
-  size_t vlmax = __riscv_vsetvlmax_e64m1();
+  if (o <= 0) {
+    for (int i = 0; i < n; ++i)
+      for (int j = 0; j < m; ++j)
+        c[i][j] = 0;
+    return;
+  }
+  size_t vl_init = __riscv_vsetvl_e64m1(o);
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j < m; ++j) {
       double *ptr_a = &a[i][0];
       double *ptr_b = &b[j][0];
       int k = o;
-      vfloat64m1_t vec_s = __riscv_vfmv_v_f_f64m1(0, vlmax);
-      vfloat64m1_t vec_zero = __riscv_vfmv_v_f_f64m1(0, vlmax);
+      vfloat64m1_t vec_s = __riscv_vfmv_v_f_f64m1(0, vl_init);
+      vfloat64m1_t vec_zero = __riscv_vfmv_v_f_f64m1(0, 1);
       for (size_t vl; k > 0; k -= vl, ptr_a += vl, ptr_b += vl) {
         vl = __riscv_vsetvl_e64m1(k);
 
         vfloat64m1_t vec_a = __riscv_vle64_v_f64m1(ptr_a, vl);
         vfloat64m1_t vec_b = __riscv_vle64_v_f64m1(ptr_b, vl);
 
-        vec_s = __riscv_vfmacc_vv_f64m1(vec_s, vec_a, vec_b, vl);
+        vec_s = __riscv_vfmacc_vv_f64m1_tu(vec_s, vec_a, vec_b, vl);
       }
 
       vfloat64m1_t vec_sum;
-      vec_sum = __riscv_vfredusum_vs_f64m1_f64m1(vec_s, vec_zero, vlmax);
+      vec_sum = __riscv_vfredusum_vs_f64m1_f64m1(vec_s, vec_zero, vl_init);
       double sum = __riscv_vfmv_f_s_f64m1_f64(vec_sum);
       c[i][j] = sum;
     }
